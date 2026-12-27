@@ -1,0 +1,3 @@
+#!/bin/sh
+# Check the commit message. Git passes the message file as $1.
+exec python3 "$(dirname "$0")/../check_message.py" "$1"

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Refuse commits while main is checked out.
+if [ "$(git symbolic-ref --quiet HEAD)" = "refs/heads/main" ]; then
+    echo "pre-commit: commits on main are not allowed; use a branch" >&2
+    exit 1
+fi
