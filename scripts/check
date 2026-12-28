@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Lint and test the repository. Usage: scripts/check
+
+Paths in scripts/legacy.txt are old code and are not linted or tested.
+Prints one line per check on stdout, details on stderr.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+LEGACY = "scripts/legacy.txt"
+BASE = "refs/remotes/origin/main"
+VERDICTS = ("keep", "adapt", "prune", "?")
+ROLE = re.compile(r"((?:collections/[^/]+/)?roles/[^/]+)/")
+PLAYBOOK = re.compile(r"(?:plays/)?(?!\.)[^/]+\.ya?ml")
+NOT_PLAYBOOKS = ("requirements.yml",)
+
+
+class Failure(Exception):
+    """A failed check: a short summary and optional details."""
+
+    def __init__(self, summary, details=""):
+        super().__init__(summary)
+        self.details = details
+
+
+def run(command, **options):
+    return subprocess.run(
+        command,
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        encoding="utf-8",
+        errors="replace",
+        **options,
+    )
+
+
+def tool(name, arguments):
+    """Run a linter. With nothing to check, only require that it exists."""
+    program = shutil.which(name)
+    if not program:
+        raise Failure(name + " not found")
+    options, targets = arguments
+    if not targets:
+        return
+    env = dict(os.environ)
+    env["ANSIBLE_CONFIG"] = os.path.join(ROOT, "test", "ansible.cfg")
+    result = run([program] + options + targets, env=env)
+    if result.returncode:
+        raise Failure(name + " reported problems", result.stdout)
+
+
+def tracked():
+    """Return the tracked files that exist, without symlinks."""
+    output = run(["git", "ls-files", "-z"], check=True).stdout
+    return [
+        path
+        for path in output.split("\0")
+        if os.path.isfile(os.path.join(ROOT, path))
+        and not os.path.islink(os.path.join(ROOT, path))
+    ]
+
+
+def parse(text):
+    """Return the (path, problem) pairs of a list. One of them is None."""
+    entries = []
+    for number, line in enumerate(text.split("\n"), start=1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        verdict, _, path = line.partition(" ")
+        where = "%s line %d: " % (LEGACY, number)
+        if verdict not in VERDICTS or not path.strip():
+            problem = "need a verdict (%s) and a path" % ", ".join(VERDICTS)
+            entries.append((None, where + problem))
+            continue
+        path = os.path.normpath(path.strip())
+        if os.path.isabs(path) or path.split(os.sep)[0] in (".", ".."):
+            entries.append((None, where + "not a path inside the repository"))
+        else:
+            entries.append((path, None))
+    return entries
+
+
+def read_list():
+    try:
+        with open(os.path.join(ROOT, LEGACY), encoding="utf-8") as handle:
+            return parse(handle.read())
+    except OSError:
+        return [(None, LEGACY + " cannot be read")]
+
+
+def covered(path, listed):
+    """True if the path or a folder above it is listed."""
+    while path:
+        if path in listed:
+            return True
+        path = os.path.dirname(path)
+    return False
+
+
+def check_list(entries, files, listed):
+    problems = [problem for _, problem in entries if problem]
+    seen = set()
+    for path, _ in entries:
+        if path is None:
+            continue
+        if path in seen:
+            problems.append("duplicate entry: " + path)
+        elif not os.path.exists(os.path.join(ROOT, path)):
+            problems.append("path does not exist: " + path)
+        seen.add(path)
+    # There is nothing to compare with until origin/main has a list.
+    base = run(["git", "show", "%s:%s" % (BASE, LEGACY)])
+    if base.returncode == 0:
+        old = {path for path, _ in parse(base.stdout)}
+        problems.extend(
+            "not in the list on origin/main: " + path
+            for path in sorted(seen - old)
+        )
+    if problems:
+        raise Failure("%d problem(s)" % len(problems), "\n".join(problems))
+
+
+def playbooks(files, listed):
+    return [
+        path
+        for path in files
+        if PLAYBOOK.fullmatch(path)
+        and path not in NOT_PLAYBOOKS
+        and not covered(path, listed)
+    ]
+
+
+def roles(files, listed):
+    found = {match.group(1) for match in map(ROLE.match, files) if match}
+    return sorted(role for role in found if not covered(role, listed))
+
+
+def check_yaml(entries, files, listed):
+    targets = [
+        path
+        for path in files
+        if path.endswith((".yml", ".yaml")) and not covered(path, listed)
+    ]
+    tool("yamllint", (["--strict"], targets))
+
+
+def check_ansible(entries, files, listed):
+    targets = playbooks(files, listed) + roles(files, listed)
+    tool("ansible-lint", (["--offline", "--strict"], targets))
+
+
+def check_syntax(entries, files, listed):
+    targets = playbooks(files, listed)
+    tool("ansible-playbook", (["--syntax-check"], targets))
+
+
+def check_tests(entries, files, listed):
+    problems = []
+    for role in roles(files, listed):
+        # roles/<name> or collections/<collection>/roles/<name>
+        parts = role.split("/")
+        if parts[0] == "collections":
+            name = parts[1] + "_" + parts[3]
+        else:
+            name = parts[1]
+        test = "test/test_role_%s.py" % name
+        if test not in files:
+            problems.append("%s has no %s" % (role, test))
+    result = run([sys.executable, "-B", "-m", "unittest"])
+    if result.returncode:
+        problems.append(result.stdout + "unit tests failed")
+    if problems:
+        raise Failure("see details", "\n".join(problems))
+
+
+CHECKS = (
+    ("list", check_list),
+    ("yaml", check_yaml),
+    ("ansible", check_ansible),
+    ("syntax", check_syntax),
+    ("tests", check_tests),
+)
+
+
+def main():
+    entries = read_list()
+    listed = {path for path, _ in entries if path is not None}
+    files = tracked()
+    status = 0
+    for name, check in CHECKS:
+        try:
+            check(entries, files, listed)
+        except Failure as failure:
+            status = 1
+            print("FAIL %s: %s" % (name, failure), flush=True)
+            if failure.details:
+                print("--- %s ---" % name, file=sys.stderr)
+                print(failure.details.rstrip(), file=sys.stderr, flush=True)
+        else:
+            print("ok   %s" % name, flush=True)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

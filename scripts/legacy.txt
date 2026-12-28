@@ -1,0 +1,79 @@
+# Old code that scripts/check does not lint or test.
+# One entry per line: verdict, space, path. A folder covers all under it.
+# Verdicts: keep, adapt, prune, ? (undecided).
+# Lines may only be removed once this list is on main.
+# Leak checks never use this list.
+
+# Other files that fail yamllint
+? cloudinit/dev.yml
+? cloudinit/svartalv.yml
+? collections/dev/galaxy.yml
+? collections/gui/galaxy.yml
+? collections/gui/meta/runtime.yml
+? collections/macos/galaxy.yml
+? collections/ops/galaxy.yml
+
+# Variables
+? group_vars
+? host_vars
+
+# Playbooks
+? freyja.yml
+? mac.yml
+? njord.yml
+? playground.yml
+? site.yml
+? svartalv.yml
+? valhalla.yml
+? workstation.yml
+? plays/thor.yml
+? plays/workstations.yml
+
+# Collection roles
+? collections/dev/roles/git
+? collections/dev/roles/pip
+? collections/dev/roles/pyenv
+? collections/gui/roles/nerd_fonts
+? collections/macos/roles/homebrew
+? collections/macos/roles/homebrew_setup
+? collections/macos/roles/mas
+? collections/ops/roles/rancher
+? collections/ops/roles/restic
+? collections/ops/roles/ssh
+
+# Roles
+? roles/base-packages
+? roles/caddy-docker-proxy
+? roles/caddy-native
+? roles/docker_config
+? roles/docker_postgres
+? roles/fail2ban
+? roles/flatpak
+? roles/fonts
+? roles/git
+? roles/gitea
+? roles/iterm
+? roles/k3s
+? roles/luks
+? roles/mac-defaults
+? roles/nextcloud
+? roles/nginx-certbot
+? roles/pacman-install
+? roles/pgadmin
+? roles/podman-init
+? roles/postgres
+? roles/postgres-docker-network
+? roles/postgresql-docker-config
+? roles/restic
+? roles/restic_docker
+? roles/restic_postgres
+? roles/reverb
+? roles/reverb-ddns
+? roles/reverb-k3s
+? roles/root-password
+? roles/ssh-keygen
+? roles/ssh-server-key-only
+? roles/tig_server
+? roles/traefik
+? roles/whoami
+? roles/wordpress

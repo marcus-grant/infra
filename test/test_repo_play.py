@@ -103,10 +103,16 @@ class RepoPlayTest(unittest.TestCase):
                 self.assertEqual(self.run_hooks(play=play, cwd=self.other), 1)
                 self.assertEqual(self.hooks_path(), "scripts/hook")
 
+    def test_installs_every_tool(self):
+        with open(self.play, encoding="utf-8") as handle:
+            text = handle.read()
+        for package in ("gitleaks", "yamllint", "ansible-lint"):
+            self.assertIn("\n          - %s\n" % package, text)
+
     def test_hooks_tag_leaves_out_tools(self):
         for tag, wanted, unwanted in (
-            ("hooks", "Set the hooks path", "Install gitleaks"),
-            ("tools", "Install gitleaks", "Set the hooks path"),
+            ("hooks", "Set the hooks path", "Install the check tools"),
+            ("tools", "Install the check tools", "Set the hooks path"),
         ):
             with self.subTest(tag=tag):
                 listing = self.run_command(

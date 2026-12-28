@@ -44,9 +44,12 @@
       changed_when: true
       tags: hooks
 
-    - name: Install gitleaks
+    - name: Install the check tools
       ansible.builtin.package:
-        name: gitleaks
+        name:
+          - gitleaks
+          - yamllint
+          - ansible-lint
         state: present
       become: true
       tags: tools

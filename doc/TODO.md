@@ -12,11 +12,6 @@
 
 ## ft/safety
 
-- scripts/check: lint and tests, skipping paths in scripts/legacy.txt.
-- scripts/legacy.txt: every current role and playbook.
-  Each is marked keep, adapt, prune or undecided.
-  Lines may only be removed.
-  It never exempts a file from leak checks.
 - doc/CONTRIBUTE.md, then doc/QA.md.
 - scripts/var: file and line where a variable is set or used, never its value.
 
