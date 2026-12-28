@@ -33,7 +33,8 @@ class HookTest(unittest.TestCase):
         self.git("commit", "--quiet", "--allow-empty", "-m", "Start")
         scripts = os.path.join(self.repo, "scripts")
         os.mkdir(scripts)
-        shutil.copy(os.path.join(ROOT, "scripts", "check_message.py"), scripts)
+        for name in ("check_message.py", "check_leaks.py"):
+            shutil.copy(os.path.join(ROOT, "scripts", name), scripts)
         shutil.copytree(
             os.path.join(ROOT, "scripts", "hook"), os.path.join(scripts, "hook")
         )
@@ -79,6 +80,20 @@ class HookTest(unittest.TestCase):
         self.git("checkout", "--quiet", "--detach")
         result = self.commit("Ft: Add thing")
         self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_staged_address_refused(self):
+        self.git("checkout", "--quiet", "-b", "topic")
+        address = ".".join(["10", "20", "30", "40"])
+        path = os.path.join(self.repo, "a.txt")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(address + "\n")
+        self.git("add", "a.txt")
+        before = self.git("rev-parse", "HEAD")
+        result = self.commit("Ft: Add thing")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("a.txt:1: IPv4 address", result.stdout)
+        self.assertNotIn(address, result.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
 
     def test_bad_message_refused(self):
         self.git("checkout", "--quiet", "-b", "topic")
