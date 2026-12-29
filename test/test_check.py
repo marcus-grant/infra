@@ -11,8 +11,9 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "scripts", "check")
-CHECKS = ["list", "yaml", "ansible", "syntax", "tests"]
-TOOLS = ("yamllint", "ansible-lint", "ansible-playbook")
+CHECKS = ["list", "yaml", "ansible", "syntax", "tests", "leaks"]
+TOOLS = ("yamllint", "ansible-lint", "ansible-playbook", "gitleaks")
+LEAKS = os.path.join(ROOT, "scripts", "check_leaks.py")
 PASSING_TEST = """import unittest
 
 
@@ -49,6 +50,7 @@ class CheckCase(unittest.TestCase):
         self.git("config", "user.email", "test@example.com")
         os.makedirs(os.path.join(self.repo, "scripts"))
         shutil.copy(SCRIPT, os.path.join(self.repo, "scripts", "check"))
+        shutil.copy(LEAKS, os.path.join(self.repo, "scripts"))
         self.add("test/__init__.py", "")
         self.add("test/test_pass.py", PASSING_TEST)
         self.legacy()
@@ -145,8 +147,35 @@ class RunTest(CheckCase):
             self.assertTrue(lines[name].startswith("FAIL"), lines[name])
         self.assertTrue(lines["tests"].startswith("ok"), lines["tests"])
 
+    def test_untracked_bad_role_fails(self):
+        path = os.path.join(self.repo, "roles", "bad", "tasks", "main.yml")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("---\n")
+        self.fake("ansible-lint", 2)
+        self.fails("ansible", "ansible-lint")
+        self.assertIn("roles/bad", self.calls("ansible-lint")[0][1])
+        self.fails("tests", "test/test_role_bad.py")
+
+    def test_ignored_files_are_skipped(self):
+        self.add(".gitignore", "scratch/\n")
+        self.add("kept.yml")
+        path = os.path.join(self.repo, "scratch", "a.yml")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("---\n")
+        self.passes("yaml")
+        self.assertNotIn("scratch/a.yml", self.calls("yamllint")[0][1])
+
+    def test_leaks_ignore_the_list(self):
+        address = ".".join(["10", "20", "30", "40"])
+        self.add("old.txt", address + "\n")
+        self.legacy("keep old.txt")
+        self.fails("leaks", "old.txt:1: IPv4 address")
+
     def test_missing_tool_is_named(self):
-        for tool, name in zip(TOOLS, ("yaml", "ansible", "syntax")):
+        names = ("yaml", "ansible", "syntax", "leaks")
+        for tool, name in zip(TOOLS, names):
             with self.subTest(tool=tool):
                 os.remove(os.path.join(self.bin, tool))
                 self.fails(name, tool + " not found")
@@ -286,7 +315,8 @@ class CoverTest(CheckCase):
         for name in ("yaml", "ansible", "syntax"):
             self.passes(name)
         for tool in TOOLS:
-            self.assertEqual(self.calls(tool), [])
+            if tool != "gitleaks":  # the leak scan has nothing to skip
+                self.assertEqual(self.calls(tool), [])
 
 
 class UnitTestsTest(CheckCase):

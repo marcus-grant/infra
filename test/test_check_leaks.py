@@ -83,9 +83,9 @@ class LeakCase(unittest.TestCase):
         self.stage(name, text)
         self.git("commit", "--quiet", "-m", "Add")
 
-    def check(self, cwd=None, env=None):
+    def check(self, cwd=None, env=None, args=()):
         return subprocess.run(
-            [sys.executable, SCRIPT],
+            [sys.executable, SCRIPT, *args],
             cwd=cwd or self.repo,
             env=env or self.env,
             stdout=subprocess.PIPE,
@@ -183,6 +183,27 @@ class AddressTest(LeakCase):
         ]
         self.stage("a.txt", "\n".join(lines) + "\n")
         self.accept()
+
+    def test_python_slices_are_not_addresses(self):
+        lines = [
+            "parts[1::2]",
+            "parts[::2] + parts[1::]",
+            "items()[1::-1]",
+            "rows[0][-2::2]",
+        ]
+        self.stage("a.py", "\n".join(lines) + "\n")
+        self.accept()
+
+    def test_bracketed_addresses_are_refused(self):
+        for line, value in (
+            ("http://[" + ip6("fd00", "", "1") + "]:8080/x", "fd00"),
+            ("url = [" + ip6("1", "", "2") + "]", ip6("1", "", "2")),
+            ("http://[" + ip6("1", "", "2") + "]/", ip6("1", "", "2")),
+            ("host[" + ip6("fe80", "", "1") + "]", "fe80"),
+        ):
+            with self.subTest(line=line):
+                self.stage("a.txt", line + "\n")
+                self.reject("a.txt:1:", "IPv6 address", value)
 
     def test_marker_needs_a_reason(self):
         self.stage("a.txt", ADDRESS + "  # leak-ok: public resolver\n")
@@ -302,6 +323,102 @@ class GitleaksTest(LeakCase):
         self.assertIn("a.txt:1: IPv4 address", result.stdout)
 
 
+class FullScanTest(LeakCase):
+    def scan(self, env=None, cwd=None):
+        return self.check(args=["--all"], env=env, cwd=cwd)
+
+    def found(self, *expected):
+        result = self.scan()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        for text in expected:
+            self.assertIn(text, result.stdout)
+        return result.stdout
+
+    def clean(self):
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_whole_committed_file(self):
+        self.commit_unchecked("dir/a.txt", "first\n" + ADDRESS + "\n")
+        self.accept()  # without --all only staged changes count
+        output = self.found("leak check: dir/a.txt:2: IPv4 address")
+        self.assertNotIn(ADDRESS, output)
+
+    def test_committed_secret(self):
+        token = fake_token()
+        self.commit_unchecked("dir/a.txt", "first\nt = " + token + "\n")
+        output = self.found("leak check: dir/a.txt:2: gitleaks github-pat")
+        self.assertNotIn(token[4:], output)
+        self.assertNotIn(tempfile.gettempdir(), output)
+
+    def test_new_files_but_not_ignored_ones(self):
+        token = fake_token()
+        self.write(".gitignore", "skip.txt\n")
+        self.write("skip.txt", ADDRESS + "\nt = " + token + "\n")
+        self.clean()
+        self.write("new/b.txt", ADDRESS + "\nt = " + token + "\n")
+        output = self.found("new/b.txt:1: IPv4", "new/b.txt:2: gitleaks")
+        self.assertNotIn("skip.txt", output)
+
+    def test_marker(self):
+        self.commit_unchecked("a.txt", ADDRESS + " # leak-ok: example\n")
+        self.clean()
+        self.write("a.txt", "t = " + fake_token() + " # leak-ok: example\n")
+        self.found("a.txt:1: gitleaks")
+
+    def test_symlinks_are_not_followed(self):
+        outside = os.path.join(self.folder, "outside.txt")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write(ADDRESS + "\n")
+        os.symlink(outside, os.path.join(self.repo, "link"))
+        self.clean()
+
+    def test_run_from_a_subfolder(self):
+        self.write("sub/a.txt", ADDRESS + "\n")
+        result = self.scan(cwd=os.path.join(self.repo, "sub"))
+        self.assertIn("sub/a.txt:1:", result.stdout)
+
+    def test_unknown_argument(self):
+        result = self.check(args=["--al"])
+        self.assertEqual(result.returncode, 2, result.stdout)
+
+    def test_scans_a_private_copy_and_deletes_it(self):
+        self.write("sub/a.txt", "clean\n")
+        temporary = os.path.join(self.folder, "temporary")
+        log = os.path.join(self.folder, "log")
+        record = (
+            '{ echo "$*"; pwd; /bin/ls -ld .; /bin/ls sub; } > "%s"\n' % log
+        )
+        for ending, code in (
+            ("exit 0", 0),
+            ("exit 1", 1),
+            ("kill -TERM $PPID; exit 0", 143),
+        ):
+            with self.subTest(ending=ending):
+                os.makedirs(temporary, exist_ok=True)
+                env = self.tool_folder(record + ending)
+                env["TMPDIR"] = temporary
+                result = self.scan(env=env)
+                self.assertEqual(result.returncode, code, result.stdout)
+                with open(log, encoding="utf-8") as handle:
+                    command, place, mode, name = handle.read().splitlines()
+                self.assertTrue(command.startswith("detect --no-git "))
+                self.assertIn(os.path.realpath(temporary), place)
+                self.assertTrue(mode.startswith("drwx------"), mode)
+                self.assertEqual(name, "a.txt")
+                self.assertEqual(os.listdir(temporary), [])
+
+    def test_missing_gitleaks(self):
+        self.write("a.txt", ADDRESS + "\n")
+        result = self.scan(env=self.tool_folder())
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("gitleaks not found", result.stdout)
+        self.assertIn("a.txt:1: IPv4 address", result.stdout)
+
+    def tool_folder(self, gitleaks=None):
+        return GitleaksTest.tool_folder(self, gitleaks)
+
+
 class OwnFilesTest(LeakCase):
     def test_hook_scripts_and_tests_pass_the_check(self):
         for folder in ("scripts", "test", "plays"):
@@ -312,6 +429,8 @@ class OwnFilesTest(LeakCase):
             )
         self.git("add", ".")
         self.accept()
+        result = self.check(args=["--all"])
+        self.assertEqual(result.returncode, 0, result.stdout)
 
 
 if __name__ == "__main__":

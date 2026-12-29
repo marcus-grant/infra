@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Refuse staged secrets and network addresses. Usage: check_leaks.py
+"""Refuse secrets and network addresses. Usage: check_leaks.py [--all]
 
-1. gitleaks scans the staged changes.
-2. Added lines are searched for IPv4, IPv6 and MAC addresses. A line
-   with "leak-ok: <reason>" is allowed. This does not affect gitleaks.
+Without --all, only staged changes are checked. With --all, the whole of
+every file that git does not ignore.
+
+1. gitleaks scans for secrets.
+2. Lines are searched for IPv4, IPv6 and MAC addresses. A line with
+   "leak-ok: <reason>" is allowed. This does not affect gitleaks.
 
 Values found are never printed.
 """
@@ -12,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -25,6 +29,8 @@ IPV4 = re.compile(
 )
 # A run that may be IPv6, not joined to a word, as in "std::cout".
 IPV6 = re.compile(r"(?<![0-9A-Za-z_])[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*(?!\w)")
+# A numeric slice right after a name or bracket, as in "parts[1::2]".
+SLICE = re.compile(r"(?<=[\w)\]])\[-?[0-9]*:-?[0-9]*(?::-?[0-9]*)?\]")
 MAC = re.compile(
     r"(?<![0-9a-z])(?<!\b[0-9a-f]{2}[:-])"
     r"(?:[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}"
@@ -70,7 +76,10 @@ def ipv4_spans(line):
 
 
 def ipv6_spans(line):
+    slices = [match.span() for match in SLICE.finditer(line)]
     for match in IPV6.finditer(line):
+        if any(start < match.start() < end for start, end in slices):
+            continue
         text = match.group().rstrip(".")
         # Drop a lone colon left over from "key:value" text.
         if text.startswith(":") and not text.startswith("::"):
@@ -183,66 +192,151 @@ def gitleaks_environment():
     return env
 
 
-def check_secrets():
-    """Return a list of (path, number, rule) from gitleaks.
+def run_gitleaks(arguments, folder, **options):
+    """Run a gitleaks scan and return a list of (path, number, rule).
 
-    Raises RuntimeError if gitleaks is missing or did not scan.
+    The report is written to folder. Raises RuntimeError if gitleaks is
+    missing or did not scan.
     """
     program = shutil.which("gitleaks")
     if not program:
         raise RuntimeError("gitleaks not found")
-    with tempfile.TemporaryDirectory() as folder:
-        report = os.path.join(folder, "report.json")
-        # "protect --staged" exists in 8.16 and in current versions.
-        result = subprocess.run(
-            [
-                program,
-                "protect",
-                "--staged",
-                "--redact",
-                "--no-banner",
-                "--exit-code",
-                str(FOUND),
-                "--report-format",
-                "json",
-                "--report-path",
-                report,
-            ],
-            env=gitleaks_environment(),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
-        # Its output is not shown, in case it holds a value.
-        output = result.stdout.decode("utf-8", errors="replace")
-        output = re.sub(r"\x1b\[[0-9;]*m", "", output)
-        failed = RuntimeError(
-            "gitleaks failed to run (exit code %d)" % result.returncode
-        )
-        # Some errors are only logged, with a successful exit code.
-        if result.returncode not in (0, FOUND) or re.search(
-            r"\b(?:ERR|FTL)\b", output
-        ):
-            raise failed
-        if result.returncode == 0:
-            return []
-        try:
-            with open(report, encoding="utf-8") as handle:
-                findings = [
-                    (
-                        item["File"],
-                        item["StartLine"],
-                        "gitleaks " + item["RuleID"],
-                    )
-                    for item in json.load(handle)
-                ]
-        except (OSError, ValueError, KeyError, TypeError):
-            raise failed
+    report = os.path.join(folder, "report.json")
+    result = subprocess.run(
+        [program]
+        + arguments
+        + [
+            "--redact",
+            "--no-banner",
+            "--exit-code",
+            str(FOUND),
+            "--report-format",
+            "json",
+            "--report-path",
+            report,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        **options,
+    )
+    # Its output is not shown, in case it holds a value.
+    output = result.stdout.decode("utf-8", errors="replace")
+    output = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    failed = RuntimeError(
+        "gitleaks failed to run (exit code %d)" % result.returncode
+    )
+    # Some errors are only logged, with a successful exit code.
+    if result.returncode not in (0, FOUND) or re.search(
+        r"\b(?:ERR|FTL)\b", output
+    ):
+        raise failed
+    if result.returncode == 0:
+        return []
+    try:
+        with open(report, encoding="utf-8") as handle:
+            findings = [
+                (item["File"], item["StartLine"], "gitleaks " + item["RuleID"])
+                for item in json.load(handle)
+            ]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise failed
     if not findings:
         raise failed
     return findings
 
 
-def main():
+def scan_staged():
+    """Return (findings, problem) for the staged changes."""
+    lines = list(added_lines(staged_diff()))
+    old = {(path, number) for path, number, _, is_new in lines if not is_new}
+    findings = check_addresses(lines)
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            # "protect --staged" exists in 8.16 and in current versions.
+            secrets = run_gitleaks(
+                ["protect", "--staged"], folder, env=gitleaks_environment()
+            )
+    except RuntimeError as error:
+        return findings, str(error)
+    findings += [item for item in secrets if (item[0], item[1]) not in old]
+    return findings, None
+
+
+def all_files():
+    """Return every file git does not ignore, without symlinks."""
+    output = subprocess.run(
+        [
+            "git",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout
+    return [
+        path
+        for path in sorted(set(os.fsdecode(output).split("\0")))
+        if os.path.isfile(path) and not os.path.islink(path)
+    ]
+
+
+def scan_all(top):
+    """Return (findings, problem) for the whole of every file."""
+    findings, lines = [], []
+    # Private to this user, and removed however the block is left.
+    with tempfile.TemporaryDirectory() as folder:
+        inside = os.path.realpath(folder).startswith(
+            os.path.realpath(top) + os.sep
+        )
+        if inside:
+            return [], "the temporary folder is inside the repository"
+        copy = os.path.join(folder, "files")
+        os.mkdir(copy, 0o700)
+        for path in all_files():
+            try:
+                with open(path, "rb") as handle:
+                    data = handle.read()
+                target = os.path.join(copy, path)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with open(target, "wb") as handle:
+                    handle.write(data)
+            except OSError:
+                findings.append((path, 0, "file cannot be read or copied"))
+                continue
+            text = data.decode("utf-8", errors="replace")
+            lines.extend(
+                (path, number, line, True)
+                for number, line in enumerate(text.split("\n"), start=1)
+            )
+        findings += check_addresses(lines)
+        try:
+            # "detect --no-git" works on 8.16.0 and on 8.30.1.
+            secrets = run_gitleaks(
+                ["detect", "--no-git", "--source", "."], folder, cwd=copy
+            )
+        except RuntimeError as error:
+            return findings, str(error)
+        findings += [
+            (os.path.relpath(os.path.join(copy, path), copy), number, rule)
+            for path, number, rule in secrets
+        ]
+    return findings, None
+
+
+def stop(number, _frame):
+    """Exit through the normal path, so temporary files are removed."""
+    sys.exit(128 + number)
+
+
+def main(argv):
+    if argv[1:] not in ([], ["--all"]):
+        print("usage: check_leaks.py [--all]", file=sys.stderr)
+        return 2
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
     top = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"],
         stdout=subprocess.PIPE,
@@ -251,16 +345,7 @@ def main():
     ).stdout.rstrip("\n")
     os.chdir(top)
 
-    lines = list(added_lines(staged_diff()))
-    old = {(path, number) for path, number, _, is_new in lines if not is_new}
-    findings = check_addresses(lines)
-    problem = None
-    try:
-        findings += [
-            item for item in check_secrets() if (item[0], item[1]) not in old
-        ]
-    except RuntimeError as error:
-        problem = str(error)
+    findings, problem = scan_all(top) if argv[1:] else scan_staged()
 
     # Escape what the terminal cannot show, such as under LANG=C.
     if hasattr(sys.stderr, "reconfigure"):
@@ -274,4 +359,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))

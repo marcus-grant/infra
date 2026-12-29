@@ -54,12 +54,13 @@ def tool(name, arguments):
         raise Failure(name + " reported problems", result.stdout)
 
 
-def tracked():
-    """Return the tracked files that exist, without symlinks."""
-    output = run(["git", "ls-files", "-z"], check=True).stdout
+def repository_files():
+    """Return every file git does not ignore, without symlinks."""
+    command = ["git", "ls-files", "-z", "--cached", "--others"]
+    output = run(command + ["--exclude-standard"], check=True).stdout
     return [
         path
-        for path in output.split("\0")
+        for path in sorted(set(output.split("\0")))
         if os.path.isfile(os.path.join(ROOT, path))
         and not os.path.islink(os.path.join(ROOT, path))
     ]
@@ -179,19 +180,31 @@ def check_tests(entries, files, listed):
         raise Failure("see details", "\n".join(problems))
 
 
+def check_leaks(entries, files, listed):
+    """Scan every file. The legacy list has no say here."""
+    script = os.path.join(ROOT, "scripts", "check_leaks.py")
+    result = run([sys.executable, "-B", script, "--all"])
+    if result.returncode:
+        summary = "see details"
+        if not shutil.which("gitleaks"):
+            summary = "gitleaks not found"
+        raise Failure(summary, result.stdout)
+
+
 CHECKS = (
     ("list", check_list),
     ("yaml", check_yaml),
     ("ansible", check_ansible),
     ("syntax", check_syntax),
     ("tests", check_tests),
+    ("leaks", check_leaks),
 )
 
 
 def main():
     entries = read_list()
     listed = {path for path, _ in entries if path is not None}
-    files = tracked()
+    files = repository_files()
     status = 0
     for name, check in CHECKS:
         try:
