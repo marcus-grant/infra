@@ -10,10 +10,6 @@
 - Easy to search: one search finds where a value is set.
   One file shows what a host gets.
 
-## ft/safety
-
-- scripts/var: file and line where a variable is set or used, never its value.
-
 ## ft/haos-vm
 
 - Role haos_vm: create the Home Assistant OS VM on a Proxmox host.
@@ -45,3 +41,10 @@
 - Certificates, one of:
   - Over port 443 with stock Caddy.
   - A wildcard through DNS, with a custom build.
+- scripts/var: one command that shows where a variable is set or used.
+  For this repository, git grep -lw already lists the files.
+  Searching the private values is the useful part and the risk:
+  - It opens the most sensitive files, and a mistake could print one.
+  - File names alone show which hosts exist.
+  - Its output is likely to be pasted somewhere.
+  Decide first if it is needed, who may run it and what it may print.

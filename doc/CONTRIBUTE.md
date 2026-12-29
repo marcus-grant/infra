@@ -67,6 +67,7 @@ To adapt a role, remove its line and pass every check in the same commit.
 ## Writing roles
 
 - Variables start with the role name, so one search finds them.
+  git grep -lw NAME lists the files that mention one, without values.
 - meta/argument_specs.yml declares every variable.
   A value that must be private or per host is required and has no default.
 - A second run changes nothing, and check mode works.
