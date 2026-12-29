@@ -26,6 +26,7 @@ Rotate a leaked secret, because rewriting history does not help.
 
 - The developer writes and tests.
 - The reviewer reviews the plan and each commit.
+  [QA.md](QA.md) describes how.
 - The maintainer commits and merges.
   Only the maintainer runs anything against a real host.
   Such a run is done in check mode first.

@@ -12,7 +12,6 @@
 
 ## ft/safety
 
-- doc/QA.md.
 - scripts/var: file and line where a variable is set or used, never its value.
 
 ## ft/haos-vm

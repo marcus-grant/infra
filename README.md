@@ -2,6 +2,7 @@
 
 Upcoming work is listed in [doc/TODO.md](doc/TODO.md).
 How to work here is in [doc/CONTRIBUTE.md](doc/CONTRIBUTE.md).
+How changes are reviewed is in [doc/QA.md](doc/QA.md).
 
 My infrastructure as code (IaC) monorepo that at first will mostly use ansible plays and variables referencing various ansible roles and collections externally developed, will eventually contain terraform, podman, kubernets and other IaC tools to configure all of my servers, workstations, and serverless controllers.
 
