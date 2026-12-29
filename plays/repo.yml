@@ -1,0 +1,55 @@
+---
+# Set up a clone of this repository.
+#   ANSIBLE_CONFIG=test/ansible.cfg ansible-playbook plays/repo.yml --tags hooks
+#   ANSIBLE_CONFIG=test/ansible.cfg ansible-playbook plays/repo.yml --tags tools --ask-become-pass
+# On Arch, the tools task needs the community.general collection,
+# listed in requirements.yml.
+- name: Set up this repository clone
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    repo_dir: "{{ playbook_dir | dirname }}"
+    hooks_path: scripts/hook
+
+  tasks:
+    - name: Read the current hooks path
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ repo_dir }}"
+          - config
+          - --local
+          - --get
+          - core.hooksPath
+      register: current_hooks_path
+      # Exit code 1 means the setting is not there yet.
+      failed_when: current_hooks_path.rc not in [0, 1]
+      changed_when: false
+      check_mode: false
+      tags: hooks
+
+    - name: Set the hooks path
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ repo_dir }}"
+          - config
+          - --local
+          - core.hooksPath
+          - "{{ hooks_path }}"
+      when: current_hooks_path.stdout != hooks_path
+      changed_when: true
+      tags: hooks
+
+    - name: Install the check tools
+      ansible.builtin.package:
+        name:
+          - gitleaks
+          - yamllint
+          - ansible-lint
+        state: present
+      become: true
+      tags: tools

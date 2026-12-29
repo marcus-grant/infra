@@ -6,8 +6,18 @@ rules:
     spaces: 2
     indent-sequences: true
   line-length: disable
-
+  # The next four are what ansible-lint requires.
+  braces:
+    max-spaces-inside: 1
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: false
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
+  # "yes" and "no" are errors, not warnings.
+  truthy:
+    level: error
 
 ignore: |
   group_vars/all/vault.yml
-
