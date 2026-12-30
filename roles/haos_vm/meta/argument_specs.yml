@@ -1,0 +1,38 @@
+---
+argument_specs:
+  main:
+    short_description: Create a Home Assistant OS VM on a Proxmox host
+    description:
+      - Creates the VM if its ID is free, then starts it.
+      - Never changes, replaces, stops or deletes an existing guest.
+      - Runs qm, so it needs root. The play sets become.
+    options:
+      haos_vm_id:
+        type: int
+        required: true
+        description: ID of the VM
+      haos_vm_storage:
+        type: str
+        required: true
+        description: Proxmox storage for the VM's disks
+      haos_vm_name:
+        type: str
+        description: Name of the VM, which also marks it as this one
+      haos_vm_cores:
+        type: int
+        description: CPU cores
+      haos_vm_memory:
+        type: int
+        description: Memory in MB
+      haos_vm_bridge:
+        type: str
+        description: Network bridge
+      haos_vm_image_version:
+        type: str
+        description: Home Assistant OS release to create the VM from
+      haos_vm_image_sha256:
+        type: str
+        description: SHA-256 of the compressed image
+      haos_vm_image_url:
+        type: str
+        description: Where to download the compressed image

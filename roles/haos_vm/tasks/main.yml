@@ -1,0 +1,114 @@
+---
+- name: List the existing VMs
+  ansible.builtin.command:
+    argv: [qm, list]
+  register: haos_vm_list
+  changed_when: false
+  check_mode: false
+
+# Columns are ID, name and more. select drops empty lines.
+- name: Find the VM by its ID
+  ansible.builtin.set_fact:
+    haos_vm_found: >-
+      {{ haos_vm_list.stdout_lines | map('split') | select
+      | selectattr('0', 'equalto', haos_vm_id | string) | list }}
+
+- name: Refuse an ID that another VM has
+  ansible.builtin.assert:
+    that: haos_vm_found[0][1] == haos_vm_name
+    fail_msg: >-
+      VM {{ haos_vm_id }} exists with another name. Nothing was changed.
+    quiet: true
+  when: haos_vm_found | length > 0
+
+- name: Report that the VM would be created
+  ansible.builtin.debug:
+    msg: VM {{ haos_vm_id }} would be created and started.
+  changed_when: true
+  when: haos_vm_found | length == 0 and ansible_check_mode
+
+- name: Create and start the VM
+  when: haos_vm_found | length == 0 and not ansible_check_mode
+  block:
+    - name: Create the VM from the image
+      block:
+        - name: Make a temporary folder
+          ansible.builtin.tempfile:
+            state: directory
+            path: /var/tmp
+            prefix: haos_vm.
+          register: haos_vm_folder
+
+        - name: Download and verify the image
+          ansible.builtin.get_url:
+            url: "{{ haos_vm_image_url }}"
+            dest: "{{ haos_vm_folder.path }}/haos.qcow2.xz"
+            checksum: "sha256:{{ haos_vm_image_sha256 }}"
+            mode: "0600"
+
+        - name: Unpack the image
+          ansible.builtin.command:
+            argv:
+              - xz
+              - --decompress
+              - "{{ haos_vm_folder.path }}/haos.qcow2.xz"
+          changed_when: true
+
+        - name: Create the VM
+          ansible.builtin.command:
+            argv:
+              - qm
+              - create
+              - "{{ haos_vm_id }}"
+              - --name
+              - "{{ haos_vm_name }}"
+              - --ostype
+              - l26
+              - --machine
+              - q35
+              - --bios
+              - ovmf
+              - --efidisk0
+              - "{{ haos_vm_storage }}:1,efitype=4m,pre-enrolled-keys=0"
+              - --cpu
+              - host
+              - --cores
+              - "{{ haos_vm_cores }}"
+              - --memory
+              - "{{ haos_vm_memory }}"
+              - --balloon
+              - "0"
+              - --scsihw
+              - virtio-scsi-pci
+              - --scsi0
+              - "{{ haos_vm_storage }}:0,import-from={{
+                haos_vm_folder.path }}/haos.qcow2,discard=on,ssd=1"
+              - --boot
+              - order=scsi0
+              - --net0
+              - "virtio,bridge={{ haos_vm_bridge }}"
+              - --agent
+              - enabled=1
+              - --onboot
+              - "1"
+          changed_when: true
+
+      always:
+        - name: Remove the temporary folder
+          ansible.builtin.file:
+            path: "{{ haos_vm_folder.path }}"
+            state: absent
+          when: haos_vm_folder.path is defined
+
+    - name: Start the new VM
+      block:
+        - name: Start the VM
+          ansible.builtin.command:
+            argv: [qm, start, "{{ haos_vm_id }}"]
+          changed_when: true
+      rescue:
+        - name: Report the stopped VM
+          ansible.builtin.fail:
+            msg: >-
+              VM {{ haos_vm_id }} exists but is stopped, because the start
+              failed.

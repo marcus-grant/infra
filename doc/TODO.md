@@ -10,12 +10,9 @@
 - Easy to search: one search finds where a value is set.
   One file shows what a host gets.
 
-## ft/haos-vm
+## ft/lxc
 
-- Role haos_vm: create the Home Assistant OS VM on a Proxmox host.
-  Never changes, replaces or deletes an existing VM.
-- plays/jord.yml.
-- Start at 2 GB memory, 4 GB at most, 32 GB disk.
+- Role that only creates an unprivileged Debian container, using plain pct.
 
 ## ft/caddy
 
@@ -35,6 +32,8 @@
 - Work through scripts/legacy.txt.
 - Simplify the dotfiles and environment setup.
 - Run the checks in CI.
+- Reconsider OpenTofu if creating or resizing guests becomes a recurring
+  chore.
 
 ## Undecided
 

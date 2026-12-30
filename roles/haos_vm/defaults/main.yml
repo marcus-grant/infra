@@ -1,0 +1,15 @@
+---
+# haos_vm_id and haos_vm_storage are required and have no default.
+haos_vm_name: homeassistant
+haos_vm_cores: 2
+haos_vm_memory: 2048
+haos_vm_bridge: vmbr0
+
+# The image is only used when the VM is first created.
+# The SHA-256 is of the .xz file, as its GitHub release lists it.
+haos_vm_image_version: "18.4"
+haos_vm_image_sha256: >-
+  756ec485b1b153099ca53e88a5eebd63a801d56b791afe5c6d63ef94a35dc02d
+haos_vm_image_url: >-
+  https://github.com/home-assistant/operating-system/releases/download/{{
+  haos_vm_image_version }}/haos_ova-{{ haos_vm_image_version }}.qcow2.xz

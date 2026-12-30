@@ -24,10 +24,11 @@ Rotate a leaked secret, because rewriting history does not help.
 
 ## Roles of people
 
-- The developer writes and tests.
-- The reviewer reviews the plan and each commit.
+- The developer writes, tests and commits on the branch,
+  then stops and reports before any push.
+- The reviewer reviews the plan, and later the whole branch.
   [QA.md](QA.md) describes how.
-- The maintainer commits and merges.
+- The maintainer pushes and merges, and nobody else does.
   Only the maintainer runs anything against a real host.
   Such a run is done in check mode first.
 
@@ -79,7 +80,9 @@ To adapt a role, remove its line and pass every check in the same commit.
 ## Planning
 
 Write no code before the plan is agreed.
+Each branch has one plan and one brief.
 A plan is an ordered list in [TODO.md](TODO.md) under its branch name.
+A brief tells the developer what the whole branch must do.
 Delete a task when it is finished.
 
 ## Tests first
@@ -92,6 +95,10 @@ The git hooks do not run it, so run it before each commit.
 
 Make each commit one coherent change.
 Around 300 lines at most is a good guideline.
+A title alone is enough only when it says everything about the change
+in 50 characters or less.
+Otherwise the body is a nested list of what changed and why.
+
 [check_message.py](../scripts/check_message.py) defines the message rules.
 Its title prefixes are:
 
