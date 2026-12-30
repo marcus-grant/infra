@@ -12,11 +12,7 @@
 
 ## ft/haos-vm
 
-1. Role haos_vm: create the Home Assistant OS VM on a Proxmox host.
-   It only creates.
-   It never changes, replaces, stops or deletes an existing guest.
-   Tests first.
-2. plays/jord.yml: apply only this role to host jord.
+1. plays/jord.yml: apply only the haos_vm role to host jord.
 
 Start at 2 GB memory, 4 GB at most, 32 GB disk.
 
