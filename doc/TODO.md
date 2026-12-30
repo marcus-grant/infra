@@ -10,12 +10,6 @@
 - Easy to search: one search finds where a value is set.
   One file shows what a host gets.
 
-## ft/haos-vm
-
-1. plays/jord.yml: apply only the haos_vm role to host jord.
-
-Start at 2 GB memory, 4 GB at most, 32 GB disk.
-
 ## ft/lxc
 
 - Role that only creates an unprivileged Debian container, using plain pct.

@@ -1,0 +1,7 @@
+---
+- name: Set up the Proxmox host jord
+  hosts: jord
+  become: true
+  gather_facts: false
+  roles:
+    - role: haos_vm
