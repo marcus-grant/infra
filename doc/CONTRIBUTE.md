@@ -71,6 +71,12 @@ To adapt a role, remove its line and pass every check in the same commit.
   git grep -lw NAME lists the files that mention one, without values.
 - meta/argument_specs.yml declares every variable.
   A value that must be private or per host is required and has no default.
+- Our own choices, such as a storage name or a VM ID, are neither role
+  defaults nor private values.
+  Set them in group_vars/, and those for all servers in
+  group_vars/servers/servers.yml.
+- Plays in plays/ load only the groups linked in plays/group_vars/.
+  Never link all/, because it needs the vault password.
 - A second run changes nothing, and check mode works.
 - Never delete or replace what the role did not create.
 - Each role has test/test_role_<name>.py.
