@@ -95,6 +95,10 @@ The git hooks do not run it, so run it before each commit.
 
 Make each commit one coherent change.
 Around 300 lines at most is a good guideline.
+A title alone is enough only when it says everything about the change
+in 50 characters or less.
+Otherwise the body is a nested list of what changed and why.
+
 [check_message.py](../scripts/check_message.py) defines the message rules.
 Its title prefixes are:
 

@@ -54,16 +54,18 @@ Go from the cheapest step to the most costly, and skip what cannot apply.
 1. Does the change match the plan, and nothing more?
 2. Are the files and the size what the plan suggests?
    Ask before reading a change that is much larger.
-3. Are the report's claims true in the repository?
-4. Would each test fail if the code were wrong?
-5. Look for traps:
+3. Does each commit message follow the
+   [commit rules](CONTRIBUTE.md#commits-and-branches)?
+4. Are the report's claims true in the repository?
+5. Would each test fail if the code were wrong?
+6. Look for traps:
    - an undefined or empty variable
    - a when condition that is always true or always false
    - changed_when or failed_when hiding a problem
    - check mode skipping a task that others depend on
    - a missing handler
    - a template that breaks on a missing value
-6. Legacy list: no new lines, and code whose line was removed passes.
+7. Legacy list: no new lines, and code whose line was removed passes.
 
 ## Before a play runs on a real host
 
