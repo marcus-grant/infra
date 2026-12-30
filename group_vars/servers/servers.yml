@@ -13,3 +13,15 @@ vim_git_backup: false
 ### TMux
 tmux_git_force: true
 tmux_git_backup: false
+
+# Proxmox
+# -------
+proxmox_storage: local-lvm
+
+# 100 stays unused. 101 is always OPNsense.
+proxmox_vm_ids:
+  opnsense: 101
+  haos: 110
+
+haos_vm_id: "{{ proxmox_vm_ids.haos }}"
+haos_vm_storage: "{{ proxmox_storage }}"
