@@ -62,6 +62,8 @@
               - "{{ haos_vm_id }}"
               - --name
               - "{{ haos_vm_name }}"
+              - --ostype
+              - l26
               - --machine
               - q35
               - --bios

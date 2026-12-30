@@ -160,6 +160,7 @@ class HaosVmTest(unittest.TestCase):
             [
                 "create", str(VM_ID),
                 "--name", "homeassistant",
+                "--ostype", "l26",
                 "--machine", "q35",
                 "--bios", "ovmf",
                 "--efidisk0",
