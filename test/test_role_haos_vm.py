@@ -19,6 +19,11 @@ IMAGE = b"not really a disk image\n"
 VM_ID = 4321
 STORAGE = "example-store"
 HEADER = "      VMID NAME                 STATUS     MEM(MB)\n"
+# Other guests, whose IDs contain VM_ID or are part of it.
+OTHERS = "".join(
+    "%10s %-20s running 2048\n" % (number, "other-%s" % number)
+    for number in (432, 14321, 43210)
+)
 PLAY = """---
 - name: Test the role
   hosts: localhost
@@ -77,7 +82,7 @@ class HaosVmTest(unittest.TestCase):
             "bin/qm", QM.format(python=sys.executable, folder=self.folder)
         )
         os.chmod(qm, 0o755)
-        self.write("vms", HEADER)
+        self.write("vms", HEADER + OTHERS)
         packed = lzma.compress(IMAGE)
         self.image = os.path.join(self.folder, "image.qcow2.xz")
         with open(self.image, "wb") as handle:
@@ -145,7 +150,8 @@ class HaosVmTest(unittest.TestCase):
         return output
 
     def existing(self, name):
-        self.write("vms", HEADER + "%10s %-20s stopped 2048\n" % (VM_ID, name))
+        line = "%10s %-20s stopped 2048\n" % (VM_ID, name)
+        self.write("vms", HEADER + OTHERS + line)
         # Any download would now fail.
         os.remove(self.image)
 
