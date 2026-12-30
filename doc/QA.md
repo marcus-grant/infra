@@ -11,22 +11,24 @@ a false claim or a hidden trap.
 
 ## Before review
 
+A branch is reviewed as a whole, after all its commits.
 scripts/check passes.
 The developer reports:
 
-- what changed, in one sentence
+- what changed, in one sentence per commit
+- the output of git log --oneline main..HEAD
 - the output of git status --short
-- the output of git diff --stat
+- the output of git diff --stat main
 - the output of scripts/check
 - anything uncertain
 
 ## When review happens
 
-- Scripts, tests and documents may be reviewed after the push.
-- Anything with variables, templates or real settings is reviewed before
-  the push, because the repository is public.
+- Diffs with variables, templates or real settings are read before the
+  push, because the repository is public.
   So is any file that names a host, domain, user or storage path, since
   the leak check does not catch those.
+- Scripts, tests and documents may be read after the push.
 
 ## Leaks
 
@@ -86,5 +88,5 @@ Go from the cheapest step to the most costly, and skip what cannot apply.
 
 ## Approval
 
-Each commit is approved on its own.
-The whole branch is then approved once more before it is merged.
+The branch is approved once, as a whole, before it is merged.
+The reviewer reads all of it and reruns the checks.
