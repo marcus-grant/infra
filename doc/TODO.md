@@ -12,14 +12,16 @@
 
 ## ft/lxc
 
-- Role that only creates an unprivileged Debian container, using plain pct.
-- Works on any Proxmox host, at either site.
-- The subnet comes from the site, the last number from the service.
-- IDs come from proxmox_vm_ids, one per service on every host.
+1. Record this plan.
+2. Say in CONTRIBUTE.md how roles are tested and what platform roles do.
+3. New collection marcus_grant.proxmox_service with role connect.
+4. Role lxc, which creates a Debian container and then calls connect.
+5. Test the IDs in proxmox_vm_ids.
+6. Remove this section.
 
 ## ft/caddy
 
-- New collection marcus_grant.service, first role caddy, in an LXC.
+- Role caddy in marcus_grant.proxmox_service, in an LXC.
 - Each site has its own Caddy, set up by the same role.
 - Each service role adds its own site file through one shared step.
 - Each site sets its reach: lan by default, or public.
@@ -27,9 +29,15 @@
   Shared fails until a login service exists.
 - Services used by family are public and need no VPN.
 - Home Assistant uses its own login.
+- Unprivileged LXC for the claude user on the dev server, for tests.
+- Automatic security updates in every container.
+- Setup steps per site, done by hand: public DNS, DNS at home and the
+  port forward.
+- Before a shared login: only Caddy can reach a service's port.
 
 ## Later, no branch yet
 
+- Role that creates a Debian VM, before Immich.
 - Set up the next Proxmox host, before Immich.
 - Plan Immich before writing any code for it. To settle:
   - Where the photos, database and thumbnails are stored.
