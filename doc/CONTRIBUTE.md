@@ -81,7 +81,16 @@ To adapt a role, remove its line and pass every check in the same commit.
 - Never delete or replace what the role did not create.
 - Each role has test/test_role_<name>.py.
   A role in a collection has test/test_role_<collection>_<name>.py.
-- Role tests use stand-ins, never a real host.
+- Role tests never use a real host.
+  A role that drives a host tool, such as pct or qm, uses a simple
+  stand-in.
+  A role that sets up a service uses a real unprivileged LXC container.
+- Only lxc and haos_vm use Proxmox commands or settings.
+  connect only reads the host's network.
+- Only the caddy role's site step writes Caddy's files.
+- Roles in proxmox_service have no dependencies in meta/main.yml.
+- Services use the platform roles. Platform roles never mention a
+  service.
 
 ## Planning
 
